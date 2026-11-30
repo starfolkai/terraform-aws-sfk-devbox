@@ -51,7 +51,7 @@ run "enabled_private_service" {
     tags        = { owner = "customer-ops" }
     dps_enabled = true
     dps_config = {
-      ca_pem          = "test-only-public-ca"
+      ca_pem          = "-----BEGIN CERTIFICATE-----\npublic-test-fixture\n-----END CERTIFICATE-----"
       hostname        = "dps.customer.org.starfolk.io"
       subnet_ids      = ["subnet-0123456789abcdef0"]
       image           = "123456789012.dkr.ecr.us-east-2.amazonaws.com/starfolk/dps@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -68,7 +68,7 @@ run "enabled_private_service" {
     condition = output.dps_connection == {
       enabled       = true
       endpoint      = "https://dps.customer.org.starfolk.io"
-      ca_pem        = "test-only-public-ca"
+      ca_pem        = "-----BEGIN CERTIFICATE-----\npublic-test-fixture\n-----END CERTIFICATE-----"
       task_role_arn = aws_iam_role.dps_task[0].arn
     }
     error_message = "Hand-back must preserve the exact public trust and workload role without exposing private credentials."
@@ -96,7 +96,7 @@ run "enabled_private_service" {
       aws_vpc_security_group_ingress_rule.dps_from_boxes[0].cidr_ipv4 == null &&
       aws_vpc_security_group_ingress_rule.dps_task_from_nlb[0].cidr_ipv4 == null &&
       one(aws_route53_zone.dps[0].vpc).vpc_id == var.vpc_id &&
-      output.dps_endpoint == "https://dps.customer.org.starfolk.io:443"
+      output.dps_endpoint == "https://dps.customer.org.starfolk.io"
     )
     error_message = "Only the devbox SG reaches the private NLB and only its SG reaches tasks."
   }
@@ -116,7 +116,7 @@ run "disabled_even_with_configuration" {
   variables {
     dps_enabled = false
     dps_config = {
-      ca_pem          = "test-only-public-ca"
+      ca_pem          = "-----BEGIN CERTIFICATE-----\npublic-test-fixture\n-----END CERTIFICATE-----"
       hostname        = "dps.customer.org.starfolk.io"
       subnet_ids      = ["subnet-0123456789abcdef0"]
       image           = "123456789012.dkr.ecr.us-east-2.amazonaws.com/starfolk/dps@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -126,7 +126,7 @@ run "disabled_even_with_configuration" {
     }
   }
   assert {
-    condition     = length(aws_ecs_service.dps) == 0 && length(aws_ecs_task_definition.dps) == 0 && length(aws_ecs_cluster.dps) == 0 && output.dps_endpoint == null
+    condition     = length(aws_ecs_service.dps) == 0 && length(aws_ecs_task_definition.dps) == 0 && length(aws_ecs_cluster.dps) == 0 && output.dps_endpoint == null && output.dps_connection == null
     error_message = "Supplying configuration must not bypass the explicit rollout gate."
   }
 }
@@ -141,7 +141,7 @@ run "reject_public_subnet" {
   variables {
     dps_enabled = true
     dps_config = {
-      ca_pem          = "test-only-public-ca"
+      ca_pem          = "-----BEGIN CERTIFICATE-----\npublic-test-fixture\n-----END CERTIFICATE-----"
       hostname        = "dps.customer.org.starfolk.io"
       subnet_ids      = ["subnet-0123456789abcdef0"]
       image           = "123456789012.dkr.ecr.us-east-2.amazonaws.com/starfolk/dps@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -162,7 +162,7 @@ run "reject_wrong_vpc" {
   variables {
     dps_enabled = true
     dps_config = {
-      ca_pem          = "test-only-public-ca"
+      ca_pem          = "-----BEGIN CERTIFICATE-----\npublic-test-fixture\n-----END CERTIFICATE-----"
       hostname        = "dps.customer.org.starfolk.io"
       subnet_ids      = ["subnet-0123456789abcdef0"]
       image           = "123456789012.dkr.ecr.us-east-2.amazonaws.com/starfolk/dps@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -183,7 +183,7 @@ run "reject_internet_gateway_route" {
   variables {
     dps_enabled = true
     dps_config = {
-      ca_pem          = "test-only-public-ca"
+      ca_pem          = "-----BEGIN CERTIFICATE-----\npublic-test-fixture\n-----END CERTIFICATE-----"
       hostname        = "dps.customer.org.starfolk.io"
       subnet_ids      = ["subnet-0123456789abcdef0"]
       image           = "123456789012.dkr.ecr.us-east-2.amazonaws.com/starfolk/dps@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -197,4 +197,38 @@ run "reject_internet_gateway_route" {
     values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "igw-0123456789abcdef0" }] }
   }
   expect_failures = [data.aws_route_table.dps["subnet-0123456789abcdef0"]]
+}
+
+run "reject_private_key_in_ca" {
+  command = plan
+  variables {
+    dps_enabled = false
+    dps_config = {
+      ca_pem          = "-----BEGIN CERTIFICATE-----\npublic-test-fixture\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nnot-a-real-key\n-----END PRIVATE KEY-----"
+      hostname        = "dps.customer.org.starfolk.io"
+      subnet_ids      = ["subnet-0123456789abcdef0"]
+      image           = "123456789012.dkr.ecr.us-east-2.amazonaws.com/starfolk/dps@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      tls_secret_arn  = "arn:aws:secretsmanager:us-east-2:123456789012:secret:dps-tls-123456"
+      coordinator_url = "https://api.prod.starfolk.io"
+      alarm_topic_arn = "arn:aws:sns:us-east-2:123456789012:operations"
+    }
+  }
+  expect_failures = [var.dps_config]
+}
+
+run "reject_missing_certificate" {
+  command = plan
+  variables {
+    dps_enabled = false
+    dps_config = {
+      ca_pem          = "not-a-certificate"
+      hostname        = "dps.customer.org.starfolk.io"
+      subnet_ids      = ["subnet-0123456789abcdef0"]
+      image           = "123456789012.dkr.ecr.us-east-2.amazonaws.com/starfolk/dps@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      tls_secret_arn  = "arn:aws:secretsmanager:us-east-2:123456789012:secret:dps-tls-123456"
+      coordinator_url = "https://api.prod.starfolk.io"
+      alarm_topic_arn = "arn:aws:sns:us-east-2:123456789012:operations"
+    }
+  }
+  expect_failures = [var.dps_config]
 }

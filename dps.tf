@@ -32,6 +32,13 @@ variable "dps_config" {
     )
     error_message = "DPS requires a dps.<domain> hostname, private subnets, a digest-pinned ECR image and an HTTPS Coordinator origin."
   }
+  validation {
+    condition = var.dps_config == null ? true : (
+      strcontains(var.dps_config.ca_pem, "-----BEGIN CERTIFICATE-----") &&
+      !strcontains(var.dps_config.ca_pem, "PRIVATE KEY")
+    )
+    error_message = "DPS ca_pem must contain a public PEM certificate and must not contain a private key."
+  }
 }
 locals {
   dps_count          = var.dps_enabled ? 1 : 0
@@ -342,10 +349,9 @@ resource "aws_cloudwatch_metric_alarm" "dps_resources" {
   tags                = local.dps_tags
 }
 output "dps_endpoint" {
-  value       = var.dps_enabled ? "https://${local.dps_hostname}:443" : null
-  description = "Private-only endpoint; publishing it does not activate interception."
+  value       = var.dps_enabled ? "https://${local.dps_hostname}" : null
+  description = "Private-only endpoint, matching the origin in dps_connection."
 }
-
 
 output "dps_connection" {
   value = var.dps_enabled ? {
