@@ -28,6 +28,7 @@ variables {
   availability_zones = ["us-east-2a"]
   route_table_id     = "rtb-0123456789abcdef0"
   dps_config = {
+    ca_pem          = "-----BEGIN CERTIFICATE-----\npublic-test-fixture\n-----END CERTIFICATE-----"
     hostname        = "dps.customer.org.starfolk.io"
     subnet_ids      = ["subnet-0123456789abcdef0"]
     image           = "123456789012.dkr.ecr.us-east-2.amazonaws.com/starfolk/dps@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
