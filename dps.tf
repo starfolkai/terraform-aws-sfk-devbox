@@ -37,7 +37,7 @@ locals {
   dps_prefix         = var.name_prefix
   dps_hostname       = var.dps_enabled ? var.dps_config.hostname : ""
   dps_port           = 9443
-  dps_tags           = merge(local.common_tags, { owner = "starfolk", purpose = "private-data-plane-supervisor" })
+  dps_tags           = merge({ owner = "starfolk", purpose = "private-data-plane-supervisor" }, local.common_tags)
   dps_image_path     = var.dps_enabled ? trimprefix(var.dps_config.image, "${local.account_id}.dkr.ecr.${var.region}.amazonaws.com/") : ""
   dps_repository_arn = var.dps_enabled ? "arn:aws:ecr:${var.region}:${local.account_id}:repository/${split("@", local.dps_image_path)[0]}" : ""
 }
@@ -46,6 +46,15 @@ data "aws_subnet" "dps" {
   for_each = var.dps_enabled ? var.dps_config.subnet_ids : toset([])
   id       = each.value
   lifecycle {
+    postcondition {
+      # CIDRs overlap when either network address lies in the other range.
+      # Normalize at each prefix length; Terraform 1.10 has no cidrcontains.
+      condition = alltrue([for cidr in var.isolate_from_cidrs :
+        cidrhost("${cidrhost(self.cidr_block, 0)}/${split("/", cidr)[1]}", 0) != cidrhost(cidr, 0) &&
+        cidrhost("${cidrhost(cidr, 0)}/${split("/", self.cidr_block)[1]}", 0) != cidrhost(self.cidr_block, 0)
+      ])
+      error_message = "DPS subnets must not overlap isolate_from_cidrs; the devbox network ACL would block access to DPS."
+    }
     postcondition {
       condition     = self.vpc_id == var.vpc_id && !self.map_public_ip_on_launch
       error_message = "DPS subnets must belong to vpc_id and have public IP assignment disabled. Supply private subnets with NAT or equivalent outbound HTTPS."

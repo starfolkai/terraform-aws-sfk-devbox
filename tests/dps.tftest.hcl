@@ -48,6 +48,7 @@ run "default_creates_no_dps" {
 run "enabled_private_service" {
   command = apply
   variables {
+    tags        = { owner = "customer-ops" }
     dps_enabled = true
     dps_config = {
       hostname        = "dps.customer.org.starfolk.io"
@@ -57,6 +58,10 @@ run "enabled_private_service" {
       coordinator_url = "https://api.prod.starfolk.io"
       alarm_topic_arn = "arn:aws:sns:us-east-2:123456789012:operations"
     }
+  }
+  assert {
+    condition     = aws_ecs_service.dps[0].tags.owner == "customer-ops" && aws_lb.dps[0].tags.owner == "customer-ops"
+    error_message = "DPS resources must preserve the customer's ownership tag."
   }
   assert {
     condition     = one([for item in jsondecode(aws_ecs_task_definition.dps[0].container_definitions)[0].environment : item.value if item.name == "DPS_AUDIENCE"]) == "https://dps.customer.org.starfolk.io"
