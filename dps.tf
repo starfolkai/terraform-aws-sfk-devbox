@@ -9,6 +9,11 @@ variable "dps_enabled" {
     error_message = "Enabling DPS requires dps_config with private subnets, image and listener material."
   }
 }
+variable "dps_broker_enabled" {
+  type        = bool
+  default     = false
+  description = "Enable credential brokering only after coordinating the workspace and environment activation with Starfolk."
+}
 variable "dps_config" {
   type = object({
     hostname        = string
@@ -263,16 +268,21 @@ resource "aws_ecs_task_definition" "dps" {
   volume {
     name = "dps-tls"
   }
+  # AWS fills hostPort and the empty lists below on registration. Omitting
+  # those defaults makes every plan replace the task definition.
   container_definitions = jsonencode([{
     name                   = "data-plane-supervisor"
     image                  = var.dps_config.image
     essential              = true
     user                   = "10001:10001"
     readonlyRootFilesystem = true
-    linuxParameters        = { capabilities = { drop = ["ALL"] } }
+    linuxParameters        = { capabilities = { add = [], drop = ["ALL"] } }
     mountPoints            = [{ sourceVolume = "dps-tls", containerPath = "/run/dps", readOnly = false }]
-    portMappings           = [{ containerPort = local.dps_port, protocol = "tcp" }]
+    portMappings           = [{ containerPort = local.dps_port, hostPort = local.dps_port, protocol = "tcp" }]
+    systemControls         = []
+    volumesFrom            = []
     environment = [
+      { name = "DPS_BROKER_ENABLED", value = tostring(var.dps_broker_enabled) },
       { name = "DPS_BIND", value = "0.0.0.0:${local.dps_port}" },
       { name = "DPS_COORDINATOR_URL", value = var.dps_config.coordinator_url },
       { name = "DPS_AUDIENCE", value = "https://${local.dps_hostname}" },

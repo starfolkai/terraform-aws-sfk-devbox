@@ -78,6 +78,10 @@ run "enabled_private_service" {
     error_message = "DPS must validate tokens for this deployment's canonical listener origin."
   }
   assert {
+    condition     = one([for item in jsondecode(aws_ecs_task_definition.dps[0].container_definitions)[0].environment : item.value if item.name == "DPS_BROKER_ENABLED"]) == "false"
+    error_message = "Creating the listener must leave credential brokering disabled."
+  }
+  assert {
     condition = (
       aws_ecs_service.dps[0].desired_count == 1 &&
       !aws_ecs_service.dps[0].network_configuration[0].assign_public_ip &&
@@ -231,4 +235,26 @@ run "reject_missing_certificate" {
     }
   }
   expect_failures = [var.dps_config]
+}
+
+run "broker_explicitly_enabled" {
+  command = apply
+  variables {
+    tags               = { owner = "customer-ops" }
+    dps_enabled        = true
+    dps_broker_enabled = true
+    dps_config = {
+      ca_pem          = "-----BEGIN CERTIFICATE-----\npublic-test-fixture\n-----END CERTIFICATE-----"
+      hostname        = "dps.customer.org.starfolk.io"
+      subnet_ids      = ["subnet-0123456789abcdef0"]
+      image           = "123456789012.dkr.ecr.us-east-2.amazonaws.com/starfolk/dps@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      tls_secret_arn  = "arn:aws:secretsmanager:us-east-2:123456789012:secret:dps-tls-123456"
+      coordinator_url = "https://api.prod.starfolk.io"
+      alarm_topic_arn = "arn:aws:sns:us-east-2:123456789012:operations"
+    }
+  }
+  assert {
+    condition     = one([for item in jsondecode(aws_ecs_task_definition.dps[0].container_definitions)[0].environment : item.value if item.name == "DPS_BROKER_ENABLED"]) == "true"
+    error_message = "The explicit broker setting must reach the DPS process."
+  }
 }
