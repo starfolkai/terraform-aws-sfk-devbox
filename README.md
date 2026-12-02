@@ -190,6 +190,8 @@ When coordinating a rollout with Starfolk, set `dps_enabled = true` and supply
   hostname; distribute only its CA trust to boxes. Do not put secret values in
   Terraform. If encrypted with your KMS key, also supply `tls_kms_key_arn` and
   permit the created execution role in that key's policy.
+- `ca_pem`: public PEM CA bundle that validates the listener certificate. Never
+  include the listener private key.
 - `coordinator_url`: HTTPS origin used to fetch Coordinator's public signing keys.
 - `alarm_topic_arn`: your existing SNS operations topic in this account/region.
 
@@ -207,10 +209,31 @@ old tasks retire; existing streams may still be interrupted. Customer Terraform
 owns upgrades through the image digest; no ECS deployment permissions are granted
 to Starfolk's control role.
 
-This module installs the service; it does not enable interception or credential
-substitution. The initial image admits valid identities but refuses application
-traffic until its credential adapter is ready. Clearing the rollout switch after
-installation **removes** DPS resources; it is not a safe traffic fallback.
+Once Starfolk enables `feature_dps_identity_tokens` for your workspace, importing
+this module's enabled DPS hand-back turns on DPS routing for the account's boxes.
+Coordinate registration and activation with Starfolk. Credential substitution
+also requires the workspace flag `feature_dps_broker_credentials` and
+`DPS_BROKER_ENABLED=true` on the DPS task. Box setup additionally uses the
+environment's **Enable Auth Broker** setting, introduced in
+[starfolkai/sfk#7885](https://github.com/starfolkai/sfk/pull/7885). Coordinate these
+controls with Starfolk; this module does not enable them.
+Clearing the rollout switch after installation **removes** DPS resources; it is
+not a safe traffic fallback.
+
+### DPS service registration
+
+Include `dps_connection` in the setup hand-back sent to Starfolk. It supplies the
+private endpoint, public listener CA bundle and ECS task-role ARN. The CA bundle
+must validate the listener certificate stored separately in Secrets Manager;
+never include its private key.
+
+Coordinator verifies a signed AWS identity proof from that exact role before
+DPS can request rules or credentials. The role ARN is registration metadata, not
+a password. Hosted and customer deployments use the same proof. With
+`feature_dps_identity_tokens` on for the workspace, importing this hand-back's
+`enabled = true` activates DPS routing for the account's boxes; it is an activation
+step, not just an inventory update. When DPS is disabled, `dps_connection` is null
+and no DPS ECS resources are created.
 
 ## Cost reporting in a shared account
 
@@ -709,6 +732,7 @@ output "sfk_handback" {
     subnet_ids            = module.sfk_byoc.subnet_ids
     security_group_id     = module.sfk_byoc.security_group_id
     instance_profile      = module.sfk_byoc.instance_profile
+    dps_connection        = module.sfk_byoc.dps_connection
     # Your `tags`, for the boxes Starfolk creates.
     dynamic_resource_tags = module.sfk_byoc.dynamic_resource_tags
   }
