@@ -268,6 +268,8 @@ resource "aws_ecs_task_definition" "dps" {
   volume {
     name = "dps-tls"
   }
+  # AWS fills hostPort and the empty lists below on registration. Omitting
+  # those defaults makes every plan replace the task definition.
   container_definitions = jsonencode([{
     name                   = "data-plane-supervisor"
     image                  = var.dps_config.image
