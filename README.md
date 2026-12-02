@@ -213,10 +213,11 @@ Once Starfolk enables `feature_dps_identity_tokens` for your workspace, importin
 this module's enabled DPS hand-back turns on DPS routing for the account's boxes.
 Coordinate registration and activation with Starfolk. Credential substitution
 also requires the workspace flag `feature_dps_broker_credentials` and
-`DPS_BROKER_ENABLED=true` on the DPS task. Box setup additionally uses the
+`dps_broker_enabled = true` in this module, which sets
+`DPS_BROKER_ENABLED=true` on the DPS task (default: false). Box setup additionally uses the
 environment's **Enable Auth Broker** setting, introduced in
 [starfolkai/sfk#7885](https://github.com/starfolkai/sfk/pull/7885). Coordinate these
-controls with Starfolk; this module does not enable them.
+controls with Starfolk; this module does not enable workspace flags or environment settings.
 Clearing the rollout switch after installation **removes** DPS resources; it is
 not a safe traffic fallback.
 
